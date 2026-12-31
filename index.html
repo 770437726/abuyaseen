@@ -3,11 +3,11 @@
 <style>body{margin:0;background:#04101f;color:#fff;font:19px sans-serif;padding:10px}canvas{width:100%;max-width:420px;display:block;margin:auto}
 button{font-size:17px;padding:14px 4px;border:0;border-radius:8px;background:#1565c0;color:#fff}
 .g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0}#w{color:#ffc107;min-height:26px}#i{white-space:pre-line;line-height:1.7}
-li{margin:8px 0}li button{font-size:14px;padding:8px 12px;margin-inline-start:6px}</style></head><body>
-<div id="w"></div><canvas id="c" width="400" height="400"></canvas><div id="i"></div>
+li{margin:8px 0}li button{font-size:14px;padding:8px 12px;margin-inline-start:6px}#bx{display:grid;grid-template-columns:1fr 1fr;gap:4px}#bx div{background:#fff;color:#04101f;border-radius:6px;text-align:center;font-size:15px}#bx b{display:block;font-size:42px;direction:ltr}input{width:100%;box-sizing:border-box;font-size:17px;padding:8px}</style></head><body>
+<div id="w"></div><div id="bx"><div>السرعة (عقدة)<b id="b1">--</b></div><div>المسافة (ميل)<b id="b2">--</b></div><div>ساعة الوصول<b id="b3">--</b></div><div>الوقت الباقي<b id="b4">--</b></div></div><canvas id="c" width="400" height="400"></canvas><div id="i"></div>
 <div class="g"><button id="start">تشغيل البوصلة</button><button id="here">حفظ موقعي</button><button id="add">إضافة موقع</button>
 <button id="boat">قارب آخر</button><button id="in">تكبير</button><button id="out">تصغير</button></div>
-<button id="clear">إلغاء الوجهة</button><ul id="list"></ul>
+<div class="g"><button id="view">الخريطة / البوصلة</button><button id="trip">بدء رحلة</button><button id="clear">إلغاء الوجهة</button></div><h3>المناطق المحفوظة</h3><input id="q" placeholder="بحث"><ul id="list"></ul><h3>سجل الرحلات</h3><ul id="trips"></ul>
 <script>
 const R=3440.065,rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI,$=id=>document.getElementById(id);
 function dist(a,b,c,d){const q=Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(rad(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
@@ -22,27 +22,47 @@ const num=s=>s===null||s.trim()===''?NaN:Number(s.replace(/[٠-٩]/g,d=>'٠١٢�
 function addPlace(a,o){const n=prompt('اسم المنطقة');if(!n)return;
 if(a==null){a=num(prompt('خط العرض'));o=num(prompt('خط الطول'))}
 if(!(Math.abs(a)<=90&&Math.abs(o)<=180))return alert('إحداثيات غير صحيحة');places.push({n,a,o});store();list();draw()}
-function list(){$('list').textContent='';places.forEach((p,k)=>{const li=document.createElement('li');li.textContent=p.n;
-for(const[t,f]of[['اذهب',()=>{dest=p;near=false}],['حذف',()=>{if(confirm('حذف؟'))places.splice(k,1)}]]){
-const b=document.createElement('button');b.textContent=t;b.onclick=()=>{f();store();list();show()};li.append(b)}$('list').append(li)})}
-function show(){let w=lost()?'⚠ لا توجد إشارة GPS':me.acc>30?'⚠ دقة الموقع منخفضة':'',s='السرعة: -- عقدة';
-if(me){const kn=!lost()&&me.spd!=null?me.spd*1.943844:null;if(kn!=null)s='السرعة: '+kn.toFixed(1)+' عقدة';
-s+='\nخط السير: '+(kn>1&&me.course!=null?Math.round(me.course)+'° حقيقي':'--');
-s+=`\n${lost()?'آخر موقع':'موقعي'}: ${me.a.toFixed(5)} , ${me.o.toFixed(5)}\nالدقة: ${Math.round(me.acc)} م`;
-if(dest){const d=dist(me.a,me.o,dest.a,dest.o),m=kn>1?Math.round(d/kn*60):null;
-s+=`\nإلى ${dest.n}: ${d.toFixed(2)} ميل بحري\nالاتجاه: ${Math.round(bear(me.a,me.o,dest.a,dest.o))}° حقيقي\nالوصول بعد: ${m==null?'--':Math.floor(m/60)+' س '+m%60+' د'}`;
+let trips=load('trips',[]),cur=load('cur',null),map=false;
+function keep(){try{localStorage.setItem('trips',JSON.stringify(trips));localStorage.setItem('cur',JSON.stringify(cur))}catch(e){$('w').textContent='⚠ تعذر حفظ الرحلة'}}
+function row(ul,text,acts){const li=document.createElement('li');li.textContent=text;for(const[t,f]of acts){const b=document.createElement('button');b.textContent=t;b.onclick=f;li.append(b)}$(ul).append(li)}
+const hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+function list(){$('list').textContent='';$('trips').textContent='';places.forEach((p,k)=>{if(!p.n.includes($('q').value))return;
+row('list',p.n,[['اذهب',()=>{dest=p;near=false;store();show();scrollTo(0,0)}],
+['تعديل',()=>{const n=prompt('الاسم',p.n);if(!n)return;const a=num(prompt('خط العرض',p.a)),o=num(prompt('خط الطول',p.o));if(!(Math.abs(a)<=90&&Math.abs(o)<=180))return alert('إحداثيات غير صحيحة');places[k]={n,a,o};store();list();draw()}],
+['حذف',()=>{if(confirm('حذف؟')){places.splice(k,1);store();list();draw()}}]])});
+trips.forEach((t,k)=>{const h=(t.end-t.start)/36e5;row('trips',`${t.n} — ${new Date(t.start).toLocaleDateString('ar-EG')} — ${t.d.toFixed(2)} ميل — المدة ${hm(Math.round(h*60))} — المتوسط ${(h>0?t.d/h:0).toFixed(1)} — الأعلى ${t.max.toFixed(1)} عقدة — إلى ${t.to}`,
+[['المسار',()=>{track=t.path.slice();map=true;draw();scrollTo(0,0)}],['حذف',()=>{if(confirm('حذف؟')){trips.splice(k,1);keep();list()}}]])})}
+function show(){let w=lost()?'⚠ لا توجد إشارة GPS':me.acc>30?'⚠ دقة الموقع منخفضة':'',s='',b=['--','--','--','--'];
+if(me){const kn=!lost()&&me.spd!=null?me.spd*1.943844:null;if(kn!=null)b[0]=kn.toFixed(1);
+s=`${lost()?'آخر موقع':'موقعي'}: ${me.a.toFixed(5)} , ${me.o.toFixed(5)}\nالدقة: ${Math.round(me.acc)} م | خط السير: ${kn>1&&me.course!=null?Math.round(me.course)+'°':'--'}`;
+if(dest){const d=dist(me.a,me.o,dest.a,dest.o);b[1]=d.toFixed(2);if(kn>1){const m=Math.round(d/kn*60);b[3]=hm(m);b[2]=new Date(Date.now()+m*6e4).toTimeString().slice(0,5)}
+s+=`\nإلى ${dest.n}: ${Math.round(bear(me.a,me.o,dest.a,dest.o))}° حقيقي`;
 if(!lost()&&d<.25){w='⚓ اقتربت من الوجهة';if(!near){near=true;navigator.vibrate?.(800)}}}}
-$('w').textContent=w;$('i').textContent=s;draw()}
-function draw(){const g=$('c').getContext('2d'),x=200,y=200,r=165;g.clearRect(0,0,400,400);g.strokeStyle='#1e88e5';g.lineWidth=2;
-for(const k of[r,r/2]){g.beginPath();g.arc(x,y,k,0,7);g.stroke()}g.fillStyle='#fff';g.font='18px sans-serif';g.textAlign='center';
-g.fillText('N',x,y-r-6);g.fillText('نصف القطر '+range+' ميل',x,395);if(head!=null)g.fillText('البوصلة '+Math.round(head)+'° مغناطيسي',x,14);if(!me)return;
-const pt=p=>{const d=dist(me.a,me.o,p.a,p.o)/range*r,t=rad(bear(me.a,me.o,p.a,p.o));return[x+d*Math.sin(t),y-d*Math.cos(t)]};
-const dot=(p,col,s)=>{const[u,v]=pt(p);g.fillStyle=col;g.beginPath();g.arc(u,v,s,0,7);g.fill();if(p.n)g.fillText(p.n,u,v-10)};
+b.forEach((v,i)=>$('b'+(i+1)).textContent=v);$('w').textContent=w;$('i').textContent=s;$('trip').textContent=cur?'إنهاء الرحلة':'بدء رحلة';draw()}
+function draw(){const g=$('c').getContext('2d'),x=200,y=200,r=165;g.clearRect(0,0,400,400);g.textAlign='center';g.textBaseline='middle';g.lineWidth=3;
+const moving=me&&!lost()&&me.spd>.5&&me.course!=null,hd=moving?me.course:head;
+const line=(col,pts)=>{g.fillStyle=col;g.beginPath();pts.forEach(p=>g.lineTo(...p));g.fill()};
+const at=(deg_,k)=>[x+k*Math.sin(rad(deg_)),y-k*Math.cos(rad(deg_))];
+if(!map){g.fillStyle='#fff';g.beginPath();g.arc(x,y,r+25,0,7);g.fill();g.strokeStyle='#04101f';
+for(let a=0;a<360;a+=15){g.beginPath();g.moveTo(...at(a-(hd||0),r+22));g.lineTo(...at(a-(hd||0),r+(a%45?14:8)));g.stroke()}
+g.fillStyle='#04101f';g.font='bold 30px sans-serif';['N','E','S','W'].forEach((t,i)=>g.fillText(t,...at(i*90-(hd||0),r-16)));
+if(!me)return;const t=dest?bear(me.a,me.o,dest.a,dest.o)-(hd||0):0;
+line('#d32f2f',[at(t,125),at(t+145,80),[x,y]]);line('#7f1d1d',[at(t,125),at(t-145,80),[x,y]]);
+g.fillStyle='#04101f';g.font='18px sans-serif';g.fillText(hd==null?'الشمال للأعلى':moving?'حسب خط السير':'حسب البوصلة',x,y+105);return}
+g.strokeStyle='#1e88e5';for(const k of[r,r/2]){g.beginPath();g.arc(x,y,k,0,7);g.stroke()}g.fillStyle='#fff';g.font='18px sans-serif';g.fillText('N',x,y-r-12);g.fillText('نصف القطر '+range+' ميل',x,390);if(!me)return;
+const pt=p=>at(bear(me.a,me.o,p.a,p.o),dist(me.a,me.o,p.a,p.o)/range*r);
+const dot=(p,col,k)=>{const[u,v]=pt(p);g.fillStyle=col;g.beginPath();g.arc(u,v,k,0,7);g.fill();if(p.n)g.fillText(p.n,u,v-14)};
 track.forEach(p=>dot(p,'#00e5ff',2));places.forEach(p=>dot(p,'#ffc107',5));
 if(dest){g.strokeStyle='#ff5252';g.beginPath();g.moveTo(x,y);g.lineTo(...pt(dest));g.stroke();dot(dest,'#ff5252',7)}
-g.save();g.translate(x,y);g.rotate(rad(head??me.course??0));g.fillStyle='#fff';g.beginPath();g.moveTo(0,-24);g.lineTo(13,15);g.lineTo(0,8);g.lineTo(-13,15);g.fill();g.restore()}
+line('#fff',[at(hd||0,24),at((hd||0)+140,20),[x,y],at((hd||0)-140,20)])}
+function log(spd,acc){if(!cur||acc>50)return;const last=cur.path[cur.path.length-1];
+if(spd>.5){cur.max=Math.max(cur.max,spd*1.943844);if(last)cur.d+=dist(last.a,last.o,me.a,me.o)}
+if(!last||spd>.5){cur.path.push({a:me.a,o:me.o});keep()}}
+$('q').oninput=list;$('view').onclick=()=>{map=!map;draw()};
+$('trip').onclick=()=>{if(cur){if(!confirm('إنهاء الرحلة؟'))return;cur.end=Date.now();cur.to=dest?dest.n:'--';trips.unshift(cur);cur=null}
+else{const n=prompt('اسم الرحلة');if(!n)return;cur={n,start:Date.now(),d:0,max:0,path:[]}}keep();list();show()};
 navigator.geolocation.watchPosition(p=>{const c=p.coords;me={a:c.latitude,o:c.longitude,acc:c.accuracy,spd:c.speed,course:c.heading};fix=Date.now();
-if(c.speed>.5&&c.accuracy<50){track.push({a:me.a,o:me.o});if(track.length>1000)track.shift()}show()},
+if(c.speed>.5&&c.accuracy<50){track.push({a:me.a,o:me.o});if(track.length>1000)track.shift()}log(c.speed,c.accuracy);show()},
 e=>{if(e.code==1)alert('اسمح للتطبيق باستخدام الموقع')},{enableHighAccuracy:true,maximumAge:0});
 $('start').onclick=async()=>{try{await DeviceOrientationEvent.requestPermission?.();navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}
 addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null){head=(360-e.alpha)%360;draw()}});
