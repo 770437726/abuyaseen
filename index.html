@@ -69,10 +69,12 @@ addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null){head=(360-e.a
 addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null){head=e.webkitCompassHeading;draw()}})};
 $('here').onclick=()=>lost()?alert('انتظر إشارة GPS'):addPlace(me.a,me.o);
 $('add').onclick=()=>addPlace();
-$('boat').onclick=()=>{if(lost())return alert('انتظر إشارة GPS');const{a,o}=me,nm=num(prompt('المسافة بالميل البحري'));let br=num(prompt('الاتجاه 0-360'));
-if(!(nm>0&&br>=0&&br<=360))return alert('قيم غير صحيحة');
-if(confirm('هل الاتجاه مغناطيسي؟ (إلغاء = حقيقي)')){const v=num(prompt('الانحراف المغناطيسي بالدرجات (شرقاً موجب)'));if(!Number.isFinite(v))return alert('أدخل الانحراف');br+=v}
-const[q,l]=project(a,o,nm,br);dest={n:'القارب (تقديري)',a:q,o:l};near=false;store();show();alert(q.toFixed(5)+' , '+l.toFixed(5))};
+$('boat').onclick=()=>{if(lost())return alert('انتظر إشارة GPS');
+const nm=num(prompt('كم ميل؟'));if(!(nm>0))return alert('المسافة غير صحيحة');
+const br=num(prompt('الاتجاه بالدرجات (0-360)'));if(!(br>=0&&br<=360))return alert('الاتجاه غير صحيح');
+const[a,o]=project(me.a,me.o,nm,br);dest={n:'القارب (تقديري)',a,o};near=false;store();show();
+const kn=me.spd!=null?me.spd*1.943844:0,m=Math.round(nm/kn*60);
+alert(kn>1?`تصل بعد ${Math.floor(m/60)} ساعة و${m%60} دقيقة بسرعتك الحالية ${kn.toFixed(1)} عقدة`:'تحرك بالقارب ليظهر وقت الوصول في الخانة')};
 $('in').onclick=()=>{range=Math.max(.625,range/2);draw()};$('out').onclick=()=>{range=Math.min(640,range*2);draw()};
 $('clear').onclick=()=>{dest=null;store();show()};
 navigator.serviceWorker?.register('sw.js');list();show();setInterval(show,1000);
