@@ -1,0 +1,59 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أبو ياسين</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon192.png">
+<style>body{margin:0;background:#04101f;color:#fff;font:19px sans-serif;padding:10px}canvas{width:100%;max-width:420px;display:block;margin:auto}
+button{font-size:17px;padding:14px 4px;border:0;border-radius:8px;background:#1565c0;color:#fff}
+.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:8px 0}#w{color:#ffc107;min-height:26px}#i{white-space:pre-line;line-height:1.7}
+li{margin:8px 0}li button{font-size:14px;padding:8px 12px;margin-inline-start:6px}</style></head><body>
+<div id="w"></div><canvas id="c" width="400" height="400"></canvas><div id="i"></div>
+<div class="g"><button id="start">تشغيل البوصلة</button><button id="here">حفظ موقعي</button><button id="add">إضافة موقع</button>
+<button id="boat">قارب آخر</button><button id="in">تكبير</button><button id="out">تصغير</button></div>
+<button id="clear">إلغاء الوجهة</button><ul id="list"></ul>
+<script>
+const R=3440.065,rad=x=>x*Math.PI/180,deg=x=>x*180/Math.PI,$=id=>document.getElementById(id);
+function dist(a,b,c,d){const q=Math.sin(rad(c-a)/2)**2+Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(rad(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(q))}
+function bear(a,b,c,d){const p=rad(a),q=rad(c),y=rad(d-b);return(deg(Math.atan2(Math.sin(y)*Math.cos(q),Math.cos(p)*Math.sin(q)-Math.sin(p)*Math.cos(q)*Math.cos(y)))+360)%360}
+function project(a,o,nm,br){const p=rad(a),t=rad(br),d=nm/R,q=Math.asin(Math.sin(p)*Math.cos(d)+Math.cos(p)*Math.sin(d)*Math.cos(t));
+const l=rad(o)+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(p),Math.cos(d)-Math.sin(p)*Math.sin(q));return[deg(q),(deg(l)+540)%360-180]}
+function load(k,v){try{return JSON.parse(localStorage.getItem(k))??v}catch(e){return v}}
+function store(){try{localStorage.setItem('places',JSON.stringify(places));localStorage.setItem('dest',JSON.stringify(dest))}catch(e){alert('تعذر الحفظ')}}
+let places=load('places',[]),dest=load('dest',null),me=null,fix=0,head=null,range=5,near=false,track=[];
+const lost=()=>!me||Date.now()-fix>15000;
+const num=s=>s===null||s.trim()===''?NaN:Number(s.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace('٫','.'));
+function addPlace(a,o){const n=prompt('اسم المنطقة');if(!n)return;
+if(a==null){a=num(prompt('خط العرض'));o=num(prompt('خط الطول'))}
+if(!(Math.abs(a)<=90&&Math.abs(o)<=180))return alert('إحداثيات غير صحيحة');places.push({n,a,o});store();list();draw()}
+function list(){$('list').textContent='';places.forEach((p,k)=>{const li=document.createElement('li');li.textContent=p.n;
+for(const[t,f]of[['اذهب',()=>{dest=p;near=false}],['حذف',()=>{if(confirm('حذف؟'))places.splice(k,1)}]]){
+const b=document.createElement('button');b.textContent=t;b.onclick=()=>{f();store();list();show()};li.append(b)}$('list').append(li)})}
+function show(){let w=lost()?'⚠ لا توجد إشارة GPS':me.acc>30?'⚠ دقة الموقع منخفضة':'',s='السرعة: -- عقدة';
+if(me){const kn=!lost()&&me.spd!=null?me.spd*1.943844:null;if(kn!=null)s='السرعة: '+kn.toFixed(1)+' عقدة';
+s+='\nخط السير: '+(kn>1&&me.course!=null?Math.round(me.course)+'° حقيقي':'--');
+s+=`\n${lost()?'آخر موقع':'موقعي'}: ${me.a.toFixed(5)} , ${me.o.toFixed(5)}\nالدقة: ${Math.round(me.acc)} م`;
+if(dest){const d=dist(me.a,me.o,dest.a,dest.o),m=kn>1?Math.round(d/kn*60):null;
+s+=`\nإلى ${dest.n}: ${d.toFixed(2)} ميل بحري\nالاتجاه: ${Math.round(bear(me.a,me.o,dest.a,dest.o))}° حقيقي\nالوصول بعد: ${m==null?'--':Math.floor(m/60)+' س '+m%60+' د'}`;
+if(!lost()&&d<.25){w='⚓ اقتربت من الوجهة';if(!near){near=true;navigator.vibrate?.(800)}}}}
+$('w').textContent=w;$('i').textContent=s;draw()}
+function draw(){const g=$('c').getContext('2d'),x=200,y=200,r=165;g.clearRect(0,0,400,400);g.strokeStyle='#1e88e5';g.lineWidth=2;
+for(const k of[r,r/2]){g.beginPath();g.arc(x,y,k,0,7);g.stroke()}g.fillStyle='#fff';g.font='18px sans-serif';g.textAlign='center';
+g.fillText('N',x,y-r-6);g.fillText('نصف القطر '+range+' ميل',x,395);if(head!=null)g.fillText('البوصلة '+Math.round(head)+'° مغناطيسي',x,14);if(!me)return;
+const pt=p=>{const d=dist(me.a,me.o,p.a,p.o)/range*r,t=rad(bear(me.a,me.o,p.a,p.o));return[x+d*Math.sin(t),y-d*Math.cos(t)]};
+const dot=(p,col,s)=>{const[u,v]=pt(p);g.fillStyle=col;g.beginPath();g.arc(u,v,s,0,7);g.fill();if(p.n)g.fillText(p.n,u,v-10)};
+track.forEach(p=>dot(p,'#00e5ff',2));places.forEach(p=>dot(p,'#ffc107',5));
+if(dest){g.strokeStyle='#ff5252';g.beginPath();g.moveTo(x,y);g.lineTo(...pt(dest));g.stroke();dot(dest,'#ff5252',7)}
+g.save();g.translate(x,y);g.rotate(rad(head??me.course??0));g.fillStyle='#fff';g.beginPath();g.moveTo(0,-24);g.lineTo(13,15);g.lineTo(0,8);g.lineTo(-13,15);g.fill();g.restore()}
+navigator.geolocation.watchPosition(p=>{const c=p.coords;me={a:c.latitude,o:c.longitude,acc:c.accuracy,spd:c.speed,course:c.heading};fix=Date.now();
+if(c.speed>.5&&c.accuracy<50){track.push({a:me.a,o:me.o});if(track.length>1000)track.shift()}show()},
+e=>{if(e.code==1)alert('اسمح للتطبيق باستخدام الموقع')},{enableHighAccuracy:true,maximumAge:0});
+$('start').onclick=async()=>{try{await DeviceOrientationEvent.requestPermission?.();navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}
+addEventListener('deviceorientationabsolute',e=>{if(e.alpha!=null){head=(360-e.alpha)%360;draw()}});
+addEventListener('deviceorientation',e=>{if(e.webkitCompassHeading!=null){head=e.webkitCompassHeading;draw()}})};
+$('here').onclick=()=>lost()?alert('انتظر إشارة GPS'):addPlace(me.a,me.o);
+$('add').onclick=()=>addPlace();
+$('boat').onclick=()=>{if(lost())return alert('انتظر إشارة GPS');const{a,o}=me,nm=num(prompt('المسافة بالميل البحري'));let br=num(prompt('الاتجاه 0-360'));
+if(!(nm>0&&br>=0&&br<=360))return alert('قيم غير صحيحة');
+if(confirm('هل الاتجاه مغناطيسي؟ (إلغاء = حقيقي)')){const v=num(prompt('الانحراف المغناطيسي بالدرجات (شرقاً موجب)'));if(!Number.isFinite(v))return alert('أدخل الانحراف');br+=v}
+const[q,l]=project(a,o,nm,br);dest={n:'القارب (تقديري)',a:q,o:l};near=false;store();show();alert(q.toFixed(5)+' , '+l.toFixed(5))};
+$('in').onclick=()=>{range=Math.max(.625,range/2);draw()};$('out').onclick=()=>{range=Math.min(640,range*2);draw()};
+$('clear').onclick=()=>{dest=null;store();show()};
+navigator.serviceWorker?.register('sw.js');list();show();setInterval(show,1000);
+</script></body></html>
